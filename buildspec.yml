@@ -79,6 +79,7 @@ phases:
 artifacts:
   files:
     - app/main.tf
+    - app/backend.tf
     - app/lambda_function.py
     - app/.terraform.lock.hcl
     - review-output/agent-review.txt
