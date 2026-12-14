@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "amazon-bedrock/openai.gpt-oss-120b-1:0",
+  "providers": {
+    "amazon-bedrock": {
+      "settings": {
+        "region": "us-east-1"
+      }
+    }
+  },
+  "agents": {
+    "reviewer": {
+      "description": "Read-only Terraform security reviewer",
+      "mode": "primary",
+      "steps": 6,
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "*", "effect": "deny" }
+      ]
+    }
+  }
+}
