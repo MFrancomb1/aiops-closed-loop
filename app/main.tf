@@ -76,10 +76,29 @@ resource "aws_lambda_function" "app" {
   timeout     = 10
   memory_size = 128
 
+  reserved_concurrent_executions = var.lambda_reserved_concurrency
+
   depends_on = [
     aws_iam_role_policy.lambda,
     aws_cloudwatch_log_group.lambda
   ]
+}
+
+variable "lambda_reserved_concurrency" {
+  description = "Human-approved Lambda reserved concurrency"
+  type        = number
+  default     = -1
+
+  validation {
+    condition = (
+      var.lambda_reserved_concurrency == -1 ||
+      (
+        var.lambda_reserved_concurrency >= 1 &&
+        var.lambda_reserved_concurrency <= 100
+      )
+    )
+    error_message = "Concurrency must be -1 or between 1 and 100."
+  }
 }
 
 output "lambda_function_name" {
