@@ -52,6 +52,15 @@ resource "aws_iam_role_policy" "build" {
           "logs:PutLogEvents"
         ]
         Resource = "${aws_cloudwatch_log_group.build.arn}:*"
+      },
+      {
+        Sid    = "InvokeGPTOSS"
+        Effect = "Allow"
+        Action = [
+          "bedrock:InvokeModel",
+          "bedrock:InvokeModelWithResponseStream"
+        ]
+        Resource = "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0"
       }
     ]
   })

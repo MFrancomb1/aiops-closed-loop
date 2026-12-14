@@ -1,11 +1,16 @@
+
 version: 0.2
 
 phases:
   build:
     commands:
-      - echo "CodeBuild received the GitHub source!"
-      - pwd
-      - ls -la
-      - cat README.md
-      - echo "Source inspection completed."
-      
+      - echo "Testing Amazon Bedrock access from CodeBuild"
+      - aws --version
+      - |
+        aws bedrock-runtime converse \
+          --region us-east-1 \
+          --model-id openai.gpt-oss-120b-1:0 \
+          --messages '[{"role":"user","content":[{"text":"Reply with exactly: Bedrock CodeBuild access works."}]}]' \
+          --inference-config '{"maxTokens":128}' \
+          --query 'output.message.content[].text' \
+          --output text
