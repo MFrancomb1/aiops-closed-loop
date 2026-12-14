@@ -1,0 +1,32 @@
+version: 0.2
+
+env:
+  shell: bash
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - curl -fsSLo /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
+      - unzip -oq /tmp/terraform.zip -d /tmp
+      - /tmp/terraform version
+  build:
+    commands:
+      - test -n "$REPORT_KEY"
+      - aws s3 cp "s3://${AIOPS_REPORT_BUCKET}/${REPORT_KEY}" /tmp/aiops-incident.json
+      - python3 bootstrap/prepare_remediation.py --report /tmp/aiops-incident.json --report-key "$REPORT_KEY"
+      - /tmp/terraform -chdir=app init -backend=false -input=false -no-color
+      - /tmp/terraform -chdir=app validate -no-color
+      - cat remediation-review.md
+
+artifacts:
+  files:
+    - app/main.tf
+    - app/backend.tf
+    - app/lambda_function.py
+    - app/.terraform.lock.hcl
+    - app/aiops.auto.tfvars
+    - remediation-review.json
+    - remediation-review.md
+  discard-paths: no
