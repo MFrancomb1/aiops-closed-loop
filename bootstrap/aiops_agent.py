@@ -1,11 +1,13 @@
 """Read-only tool-using AIOps investigator; all remediation requires human approval.
 
 CloudWatch ALARM -> EventBridge -> this Lambda -> Bedrock Converse tool calls
--> validated recommendation and evidence trace in S3. A fresh text-only model
+-> validated recommendation and evidence trace in S3 -> optionally start a
+human-gated CodePipeline execution. A fresh text-only model
 call summarizes selected tool results; if needed, the tested fixed-evidence
 investigation remains available as a fallback.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -23,6 +25,7 @@ MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
 cloudwatch = boto3.client("cloudwatch", region_name=REGION)
 lam = boto3.client("lambda", region_name=REGION)
 s3 = boto3.client("s3", region_name=REGION)
+codepipeline = boto3.client("codepipeline", region_name=REGION)
 bedrock = boto3.client(
     "bedrock-runtime",
     region_name=REGION,
@@ -298,6 +301,62 @@ def run_fallback(snapshot):
     return extract_text(response)
 
 
+def pipeline_start_rejection_reason(report):
+    """Gate automatic review on the same evidence required by preparation.
+
+    Returning a string means a report can still be saved for audit, but the
+    remediation pipeline must not be started automatically.
+    """
+    if report.get("status") != "proposed_for_human_review":
+        return "The agent did not produce a reviewable proposal"
+    if report.get("investigation_mode") != "bedrock_tool_agent":
+        return "Only successful Bedrock tool-agent investigations start the pipeline"
+    if report.get("agent_error") is not None or report.get("parse_error") is not None:
+        return "The investigation recorded an agent or proposal parsing error"
+    if report.get("remediation_applied") is not False:
+        return "The incident is not marked as awaiting remediation"
+
+    evidence = report.get("aws_evidence") or {}
+    if evidence.get("function_name") != FUNCTION_NAME or evidence.get("region") != REGION:
+        return "The report does not match the configured Lambda and region"
+
+    proposal = report.get("proposal") or {}
+    recommended = proposal.get("recommended_reserved_concurrency")
+    if type(recommended) is not int or not 1 <= recommended <= 100:
+        return "No valid concurrency recommendation (integer from 1 through 100)"
+
+    trace = report.get("agent_tool_trace") or []
+    if not isinstance(trace, list):
+        return "The tool evidence trace is missing or invalid"
+    concurrency = next((
+        entry.get("result") or {}
+        for entry in trace
+        if isinstance(entry, dict)
+        and entry.get("status") == "success"
+        and entry.get("tool") == "get_lambda_concurrency"
+    ), None)
+    throttles = next((
+        entry.get("result") or {}
+        for entry in trace
+        if isinstance(entry, dict)
+        and entry.get("status") == "success"
+        and entry.get("tool") == "get_lambda_metric"
+        and (entry.get("arguments") or {}).get("metric_name") == "Throttles"
+    ), None)
+    if concurrency is None or throttles is None:
+        return "Missing successful concurrency or throttling tool evidence"
+
+    previous = concurrency.get("reserved_concurrency")
+    count = throttles.get("total_or_peak")
+    if type(previous) is not int or previous < 0:
+        return "The agent did not observe a numeric reserved concurrency"
+    if type(count) not in (int, float) or count <= 0:
+        return "The agent did not observe positive throttling"
+    if recommended <= previous:
+        return "The recommendation does not increase observed reserved concurrency"
+    return None
+
+
 def lambda_handler(event, context):
     detail = event.get("detail", {})
     if detail.get("alarmName") != "aiops-lambda-throttling" or detail.get("state", {}).get("value") != "ALARM":
@@ -360,5 +419,39 @@ def lambda_handler(event, context):
         "agent_tool_count": len(trace),
         "proposal": proposal,
     }
+
+    # Start the separate remediation pipeline only *after* the report exists.
+    # StartPipelineExecution cannot approve or deploy: CodePipeline still pauses
+    # at ReviewRemediation/HumanApproval before TerraformApply.
+    skip_reason = pipeline_start_rejection_reason(report)
+    pipeline_name = os.environ.get("REMEDIATION_PIPELINE", "").strip()
+    if skip_reason is None and not pipeline_name:
+        skip_reason = "REMEDIATION_PIPELINE environment variable is missing"
+
+    if skip_reason is not None:
+        summary["pipeline_start"] = {"status": "skipped", "reason": skip_reason}
+    else:
+        try:
+            response = codepipeline.start_pipeline_execution(
+                name=pipeline_name,
+                variables=[{"name": "ReportKey", "value": key}],
+                # Reusing the same report key yields the same client token.
+                # Full event-level deduplication can be added separately.
+                clientRequestToken=hashlib.sha256(key.encode("utf-8")).hexdigest(),
+            )
+            summary["pipeline_start"] = {
+                "status": "started",
+                "pipeline": pipeline_name,
+                "execution_id": response["pipelineExecutionId"],
+            }
+        except Exception as exc:
+            # Preserve the S3 investigation report even if the pipeline fails
+            # to start; the report can still be reviewed/started manually.
+            summary["pipeline_start"] = {
+                "status": "error",
+                "pipeline": pipeline_name,
+                "error": f"{type(exc).__name__}: {str(exc)[:350]}",
+            }
+
     print(json.dumps(summary))
     return summary

@@ -69,6 +69,12 @@ resource "aws_iam_role_policy" "aiops_agent" {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.aiops_agent.arn}:*"
+      },
+      {
+        Sid      = "StartRemediationReview"
+        Effect   = "Allow"
+        Action   = ["codepipeline:StartPipelineExecution"]
+        Resource = aws_codepipeline.aiops_remediation.arn
       }
     ]
   })
@@ -86,9 +92,10 @@ resource "aws_lambda_function" "aiops_agent" {
 
   environment {
     variables = {
-      TARGET_FUNCTION  = local.aiops_target_name
-      REPORT_BUCKET    = local.aiops_reports_bucket
-      BEDROCK_MODEL_ID = "openai.gpt-oss-120b-1:0"
+      REMEDIATION_PIPELINE = aws_codepipeline.aiops_remediation.name
+      TARGET_FUNCTION      = local.aiops_target_name
+      REPORT_BUCKET        = local.aiops_reports_bucket
+      BEDROCK_MODEL_ID     = "openai.gpt-oss-120b-1:0"
     }
   }
 
