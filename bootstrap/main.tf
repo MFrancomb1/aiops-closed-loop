@@ -91,7 +91,10 @@ resource "aws_iam_role_policy" "pipeline" {
           "codebuild:StartBuild",
           "codebuild:BatchGetBuilds"
         ]
-        Resource = aws_codebuild_project.source_check.arn
+        Resource = [
+          aws_codebuild_project.source_check.arn,
+          aws_codebuild_project.deploy.arn
+        ]
       }
     ]
   })
@@ -161,6 +164,28 @@ resource "aws_codepipeline" "aidev" {
       }
     }
   }
+
+
+  stage {
+    name = "Deploy"
+
+    action {
+      name     = "ApplyApprovedTerraform"
+      category = "Build"
+      owner    = "AWS"
+      provider = "CodeBuild"
+      version  = "1"
+
+      input_artifacts = ["ReviewedSource"]
+
+      configuration = {
+        ProjectName = aws_codebuild_project.deploy.name
+      }
+
+      run_order = 1
+    }
+  }
+
 
   depends_on = [aws_iam_role_policy.pipeline]
 }
