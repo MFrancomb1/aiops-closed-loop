@@ -3,6 +3,8 @@ version: 0.2
 
 env:
   shell: bash
+  exported-variables:
+    - AIDEV_APPROVAL_SUMMARY
 
 phases:
   install:
@@ -75,6 +77,11 @@ phases:
         terraform -chdir=app validate -no-color
 
         echo "AI remediation and Terraform validation completed"
+        # Generate the AI review summary for CodePipeline approval
+        export AIDEV_APPROVAL_SUMMARY="$(python3 bootstrap/generate_aidev_summary.py)"
+
+        echo "AIDev approval summary:"
+        echo "$AIDEV_APPROVAL_SUMMARY"
 
 artifacts:
   files:

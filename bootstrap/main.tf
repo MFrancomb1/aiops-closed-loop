@@ -95,6 +95,12 @@ resource "aws_iam_role_policy" "pipeline" {
           aws_codebuild_project.source_check.arn,
           aws_codebuild_project.deploy.arn
         ]
+      },
+      {
+        Sid      = "PublishAIDevApproval"
+        Effect   = "Allow"
+        Action   = ["sns:Publish"]
+        Resource = aws_sns_topic.aidev_notifications.arn
       }
     ]
   })
@@ -136,6 +142,7 @@ resource "aws_codepipeline" "aidev" {
 
     action {
       name             = "InspectSource"
+      namespace        = "AIDevBuild"
       category         = "Build"
       owner            = "AWS"
       provider         = "CodeBuild"
@@ -150,17 +157,18 @@ resource "aws_codepipeline" "aidev" {
   }
 
   stage {
-    name = "ReviewPlaceholder"
+    name = "ReviewAndApprove"
 
     action {
-      name     = "ConfirmSourceTrigger"
+      name     = "HumanApproval"
       category = "Approval"
       owner    = "AWS"
       provider = "Manual"
       version  = "1"
 
       configuration = {
-        CustomData = "Source trigger test only. AI review is not implemented yet."
+        NotificationArn = aws_sns_topic.aidev_notifications.arn
+        CustomData      = "AIDev AI Review: #{AIDevBuild.AIDEV_APPROVAL_SUMMARY}"
       }
     }
   }
