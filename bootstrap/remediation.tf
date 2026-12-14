@@ -137,6 +137,12 @@ resource "aws_iam_role_policy" "aiops_remediation_pipeline" {
           aws_codebuild_project.aiops_remediation_prepare.arn,
           "arn:aws:codebuild:${local.remediation_region}:${local.remediation_account}:project/${local.remediation_existing_deploy}"
         ]
+      },
+      {
+        Sid      = "PublishAIOpsApproval"
+        Effect   = "Allow"
+        Action   = ["sns:Publish"]
+        Resource = aws_sns_topic.aiops_notifications.arn
       }
     ]
   })
@@ -182,6 +188,7 @@ resource "aws_codepipeline" "aiops_remediation" {
     name = "PrepareRemediation"
     action {
       name             = "Prepare"
+      namespace        = "AIOpsPrepare"
       category         = "Build"
       owner            = "AWS"
       provider         = "CodeBuild"
@@ -210,7 +217,8 @@ resource "aws_codepipeline" "aiops_remediation" {
       provider = "Manual"
       version  = "1"
       configuration = {
-        CustomData = "Inspect the Prepare CodeBuild logs and ApprovedCandidate artifact, especially remediation-review.md and app/aiops.auto.tfvars. Approve only the expected Lambda concurrency change. No deployment occurs on rejection."
+        NotificationArn = aws_sns_topic.aiops_notifications.arn
+        CustomData      = "AIOps AI Investigation: #{AIOpsPrepare.AIOPS_APPROVAL_SUMMARY} Review remediation-review.md and app/aiops.auto.tfvars before approving."
       }
     }
   }
