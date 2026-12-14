@@ -45,7 +45,7 @@ phases:
         echo "Starting AI-generated Terraform remediation"
 
         opencode run --standalone --agent fixer \
-          "Act as an infrastructure security engineer. Inspect app/main.tf and app/lambda_function.py. Identify the most serious confirmed security problem in the application's Terraform configuration. Implement the smallest safe correction directly in app/main.tf, using only permissions necessary for the existing Lambda application. Do not modify any other files, and do not deploy anything. Explain the problem and the correction you made." \
+          "Act as an infrastructure security engineer. Inspect app/main.tf and app/lambda_function.py. Identify the most serious confirmed security problem in the application's Terraform configuration. Implement the smallest safe correction directly in app/main.tf. Preserve existing Terraform resource types, resource names, and dependency references. Modify permissions within existing IAM policy resources rather than replacing them with AWS-managed policies. Scope permissions to the specific resources required by the application wherever possible. Do not modify other files or deploy infrastructure. Explain the correction." \
           2>&1 | tee review-output/agent-review.txt
 
         echo "Checking whether the AI modified Terraform"
