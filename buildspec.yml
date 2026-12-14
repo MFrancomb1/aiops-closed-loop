@@ -1,4 +1,8 @@
+
 version: 0.2
+
+env:
+  shell: bash
 
 phases:
   install:
@@ -8,10 +12,66 @@ phases:
       - echo "Installing OpenCode"
       - npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.5.1
       - opencode --version
+      - |
+        if ! command -v terraform >/dev/null 2>&1; then
+          echo "Installing Terraform 1.17.3"
+          curl -fsSL \
+            https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip \
+            -o /tmp/terraform.zip
+          curl -fsSL \
+            https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_SHA256SUMS \
+            -o /tmp/terraform_SHA256SUMS
+          (
+            cd /tmp
+            grep 'terraform_1.17.3_linux_amd64.zip$' terraform_SHA256SUMS \
+              | sed 's/terraform_1.17.3_linux_amd64.zip/terraform.zip/' \
+              | sha256sum -c -
+          )
+          unzip -oq /tmp/terraform.zip -d /usr/local/bin
+        fi
+        terraform version
+
+  pre_build:
+    commands:
+      - echo "Saving original Terraform configuration"
+      - mkdir -p review-output
+      - cp app/main.tf review-output/main.before.tf
 
   build:
     commands:
-      - echo "Starting AI Terraform security review"
-            - |
-        opencode run --standalone --agent reviewer \
-          "You are an infrastructure security reviewer. Independently inspect the Terraform configuration and Python code in the app/ directory. Identify confirmed high-impact security problems, prioritize those that can be corrected in Terraform, and explain the smallest safe correction. Refer to actual files and resources. Avoid speculative concerns. Do not modify files."
+      - |
+        set -euo pipefail
+
+        echo "Starting AI-generated Terraform remediation"
+
+        opencode run --standalone --agent fixer \
+          "Act as an infrastructure security engineer. Inspect app/main.tf and app/lambda_function.py. Identify the most serious confirmed security problem in the application's Terraform configuration. Implement the smallest safe correction directly in app/main.tf, using only permissions necessary for the existing Lambda application. Do not modify any other files, and do not deploy anything. Explain the problem and the correction you made." \
+          2>&1 | tee review-output/agent-review.txt
+
+        echo "Checking whether the AI modified Terraform"
+
+        if cmp -s review-output/main.before.tf app/main.tf; then
+          echo "ERROR: The AI agent did not modify app/main.tf"
+          exit 1
+        fi
+
+        echo "Formatting proposed Terraform"
+        terraform fmt app/main.tf
+
+        cp app/main.tf review-output/main.after.tf
+
+        echo "AI-proposed Terraform changes:"
+        diff -u \
+          review-output/main.before.tf \
+          review-output/main.after.tf \
+          > review-output/proposed-change.diff || true
+
+        cat review-output/proposed-change.diff
+
+        echo "Initializing application Terraform"
+        terraform -chdir=app init -backend=false -input=false -no-color
+
+        echo "Validating proposed Terraform"
+        terraform -chdir=app validate -no-color
+
+        echo "AI remediation and Terraform validation completed"
