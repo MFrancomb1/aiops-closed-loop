@@ -132,12 +132,13 @@ resource "aws_codepipeline" "aidev" {
     name = "Build"
 
     action {
-      name            = "InspectSource"
-      category        = "Build"
-      owner           = "AWS"
-      provider        = "CodeBuild"
-      version         = "1"
-      input_artifacts = ["SourceOutput"]
+      name             = "InspectSource"
+      category         = "Build"
+      owner            = "AWS"
+      provider         = "CodeBuild"
+      version          = "1"
+      input_artifacts  = ["SourceOutput"]
+      output_artifacts = ["ReviewedSource"]
 
       configuration = {
         ProjectName = aws_codebuild_project.source_check.name

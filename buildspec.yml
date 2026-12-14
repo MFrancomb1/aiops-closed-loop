@@ -75,3 +75,14 @@ phases:
         terraform -chdir=app validate -no-color
 
         echo "AI remediation and Terraform validation completed"
+
+artifacts:
+  files:
+    - app/main.tf
+    - app/lambda_function.py
+    - app/.terraform.lock.hcl
+    - review-output/agent-review.txt
+    - review-output/proposed-change.diff
+    - review-output/main.before.tf
+    - review-output/main.after.tf
+  discard-paths: no
