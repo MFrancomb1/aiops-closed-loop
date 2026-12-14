@@ -2,15 +2,17 @@
 version: 0.2
 
 phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - echo "Installing OpenCode coding agent"
+      - npm install --global @opencode/cli
+      - opencode --version
+
   build:
     commands:
-      - echo "Testing Amazon Bedrock access from CodeBuild"
-      - aws --version
-      - |
-        aws bedrock-runtime converse \
-          --region us-east-1 \
-          --model-id openai.gpt-oss-120b-1:0 \
-          --messages '[{"role":"user","content":[{"text":"Reply with exactly: Bedrock CodeBuild access works."}]}]' \
-          --inference-config '{"maxTokens":128}' \
-          --query 'output.message.content[].text' \
-          --output text
+      - echo "OpenCode installation verified"
+      - echo "Repository contents:"
+      - ls -la
+      
