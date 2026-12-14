@@ -1,0 +1,11 @@
+version: 0.2
+
+phases:
+  build:
+    commands:
+      - echo "CodeBuild received the GitHub source!"
+      - pwd
+      - ls -la
+      - cat README.md
+      - echo "Source inspection completed."
+      
