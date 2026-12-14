@@ -2,6 +2,8 @@ version: 0.2
 
 env:
   shell: bash
+  exported-variables:
+    - AIOPS_APPROVAL_SUMMARY
 
 phases:
   install:
@@ -18,6 +20,31 @@ phases:
       - python3 bootstrap/prepare_remediation.py --report /tmp/aiops-incident.json --report-key "$REPORT_KEY"
       - /tmp/terraform -chdir=app init -backend=false -input=false -no-color
       - /tmp/terraform -chdir=app validate -no-color
+      - |
+        set -e
+        AIOPS_APPROVAL_SUMMARY="$(
+          python3 - <<'PY'
+        import json
+        from pathlib import Path
+
+        report = json.loads(
+            Path("remediation-review.json").read_text(encoding="utf-8")
+        )
+
+        diagnosis = " ".join(report["diagnosis"].split())[:250]
+
+        print(
+            f"Lambda: {report['target_function']}. "
+            f"AI diagnosis: {diagnosis}. "
+            f"Observed concurrency: {report['old_reserved_concurrency_observed_by_agent']}. "
+            f"Observed throttles: {report['throttles_observed_by_agent']}. "
+            f"Recommended concurrency: {report['recommended_reserved_concurrency']}. "
+            "Terraform validation passed."
+        )
+        PY
+        )"
+        export AIOPS_APPROVAL_SUMMARY
+        echo "AIOps approval summary: $AIOPS_APPROVAL_SUMMARY"
       - cat remediation-review.md
 
 artifacts:
