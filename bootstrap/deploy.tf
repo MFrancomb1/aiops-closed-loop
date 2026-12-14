@@ -96,7 +96,8 @@ resource "aws_iam_role_policy" "deploy" {
           "lambda:UntagResource",
           "lambda:GetFunctionConcurrency",
           "lambda:PutFunctionConcurrency",
-          "lambda:DeleteFunctionConcurrency"
+          "lambda:DeleteFunctionConcurrency",
+          "lambda:GetFunctionCodeSigningConfig"
         ]
         Resource = "arn:aws:lambda:us-east-1:${data.aws_caller_identity.current.account_id}:function:aiops-closed-loop-demo"
       },
