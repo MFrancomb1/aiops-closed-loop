@@ -12,6 +12,6 @@ phases:
   build:
     commands:
       - echo "Starting AI Terraform security review"
-      - |
+            - |
         opencode run --standalone --agent reviewer \
-          "Read bootstrap/codebuild.tf and examine its IAM policy. Explain what AWS permissions it grants, whether it follows least privilege, and identify any security concerns. Refer to actual resource names from the file. Do not modify files."
+          "You are an infrastructure security reviewer. Independently inspect the Terraform configuration and Python code in the app/ directory. Identify confirmed high-impact security problems, prioritize those that can be corrected in Terraform, and explain the smallest safe correction. Refer to actual files and resources. Avoid speculative concerns. Do not modify files."
