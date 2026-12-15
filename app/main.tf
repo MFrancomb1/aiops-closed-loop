@@ -87,7 +87,7 @@ resource "aws_lambda_function" "app" {
 variable "lambda_reserved_concurrency" {
   description = "Human-approved Lambda reserved concurrency"
   type        = number
-  default     = -1
+  default     = 2
 
   validation {
     condition = (
